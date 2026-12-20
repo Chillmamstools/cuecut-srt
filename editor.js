@@ -130,7 +130,12 @@ function rebuildTimeline(){
   position=Math.min(position,span);
   $('total').textContent=pretty(span);$('seek').max=span;
   $('ticks').replaceChildren();$('clips').replaceChildren();
-  for(let i=0;i<=5;i++)$('ticks').append(el('span','',pretty(Math.round(span*i/5)).split('.')[0]));
+  const divisions=span<10000 ? 4 : 5;
+  for(let i=0;i<=divisions;i++){
+    const at=Math.round(span*i/divisions);
+    const label=span<10000 ? (at/1000).toFixed(span<1000?3:2)+'s' : pretty(at).split('.')[0];
+    $('ticks').append(el('span','',label));
+  }
   clips=[];
   const step=Math.max(1,Math.ceil(ordered.length/600));
   for(let j=0;j<ordered.length;j+=step){
