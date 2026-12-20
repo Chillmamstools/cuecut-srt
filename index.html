@@ -1,191 +1,113 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>CueCut • SRT subtitle timing</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#101316;color:#faf9f5;font:16px/1.5 system-ui,sans-serif;--mint:#b7f796;--muted:#a7b1b9;--edge:#34393d}
-main{width:min(990px,92%);margin:3vh auto}
-header,.bar,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:14px}
-header{padding:14px 0 24px;border-bottom:1px solid var(--edge)}
-strong{letter-spacing:-1px;font-size:24px}
-i{display:inline-block;width:22px;height:19px;transform:skew(-23deg);border:7px solid var(--mint);border-block:0;margin-right:9px}
-small,p,footer{color:var(--muted)}
-h1{font-size:clamp(30px,5vw,50px);letter-spacing:-.045em;line-height:1.1;margin:36px 0 10px}
-p{margin:0 0 24px}
-.grid{display:grid;grid-template-columns: minmax(0,1fr) minmax(0,1.1fr);gap:16px}
-section{background:#1a1e22;border:1px solid var(--edge);border-radius:16px;padding:22px}
-h2{font-size:17px;letter-spacing:-.02em;margin:0 0 16px}
-button,input,.pick{font:inherit;color:inherit;background:#292f34;border:1px solid #42494f;border-radius:9px;padding:11px 16px;cursor:pointer;font-weight:600}
-button:hover:enabled,.pick:hover{border-color:var(--mint)}
-.pick,.main{background:var(--mint);color:#152214;border-color:transparent}
-.pick:focus-within,button:focus-visible,input:focus-visible{outline:2px solid #81baf9;outline-offset:3px}
-#file{position:absolute;width:1px;height:1px;opacity:0}
-.actions{justify-content:start;flex-wrap:wrap;gap:10px}
-#source{overflow-wrap:anywhere;display:block;margin-top:18px}
-.tabs{display:flex;gap:6px;margin-bottom:12px}
-.tabs button{flex:1;padding:9px 4px;font-size:14px}
-[aria-pressed=true]{border-color:var(--mint);color:var(--mint);background:#293528}
-input[type=number]{width:125px;max-width:48%;background:#101316;font:18px monospace;cursor:text}
-.preview{margin-top:16px;padding-bottom:12px}
-.bar{margin-bottom:16px;flex-wrap:wrap}
-.bar h2{margin:0 0 4px}
-button:disabled{opacity:.45;cursor:default}
-#list{max-height:42vh;overflow:auto}
-.cue{display:grid;grid-template-columns:1fr 1.05fr 1.4fr;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--edge)}
-.cue span{overflow-wrap:anywhere;white-space:pre-line}
-time{font:14px/1.6 monospace;color:var(--muted)}
-time+time{color:var(--mint)}
-.removed time+time,#error{color:#ffb9a0}
-.head{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
-footer{font-size:13px;padding:15px 2px}
-#error:empty{display:none}
-@media(max-width:740px){.grid{grid-template-columns:1fr}section{padding:16px}.cue{grid-template-columns:1fr 1fr}.cue span{grid-column:1/-1}.head span{display:none}time{font-size:13px}header small{font-size:12px}.pick,button{font-size:14px}}
-</style>
-<main>
-<header><strong><i></i>CueCut</strong><small>Offline subtitle editor</small></header>
-<h1>Sync subtitles after a cut</h1>
-<p>Trimmed the start or added an intro? Move every caption by the same amount.</p>
-<div class="grid">
-<section><h2>1 &nbsp; Choose subtitles</h2>
-<div class="actions"><label class="pick">Open SRT<input type="file" id="file" accept=".srt"></label>
-<button id="demo">Try sample</button></div>
-<small id="source"></small></section>
-<section><h2>2 &nbsp; Set the edit</h2>
-<div class="tabs"><button id="cut" aria-pressed="true">Trim start</button><button id="add" aria-pressed="false">Add intro</button></div>
-<label class="row">Duration in seconds<input type="number" id="duration" min="0" max="359999.999" step="0.001" value="5" required></label>
-</section></div>
-<section class="preview"><div class="bar"><div><h2>3 &nbsp; Check timing</h2><small id="stats" role="status"></small></div>
-<button class="main" id="save" disabled>Download SRT ↓</button></div>
-<p role="alert" id="error"></p>
-<div id="list"></div></section>
-<footer>Files stay on this device. Only the subtitle file changes. Check the wording of captions that cross the cut.</footer>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#101114">
+<meta name="description" content="Edit, preview, retime and convert SRT and WebVTT subtitles on your device. Open local video, shift by frames, split captions or export a batch.">
+<title>CueCut — Subtitle editor</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="core.js"></script>
+<script defer src="archive.js"></script>
+<script defer src="scene.js"></script>
+<script defer src="editor.js"></script>
+</head>
+<body>
+<header>
+  <div class="shell bar">
+    <div class="brand"><svg viewBox="0 0 38 32" width="38" aria-hidden="true"><path fill="currentColor" d="M10 3h12l-6 9h-5l-4 8h6l-5 9H4Q-2 29 1 22L8 6Q9 3 10 3ZM27 3h11l-5 9h-6l-4 8h11l-5 9H17q-6 0-3-7l9-16q1-3 4-3"/></svg>CueCut<span class="version">2.0</span></div>
+    <div class="actions">
+      <button class="icon flat" id="undo" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" data-icon="undo" disabled></button>
+      <button class="icon flat" id="redo" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" data-icon="redo" disabled></button>
+      <span class="divider"></span>
+      <button id="import" data-icon="folder">Import<span class="wide"> subtitles</span></button>
+      <button class="primary" id="export" data-icon="download">Export</button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <input hidden type="file" multiple id="files" accept=".srt,.vtt">
+  <input hidden type="file" id="media" accept="video/*,audio/*">
+  <div class="topline">
+    <div class="filebox">
+      <span data-icon="file"></span>
+      <select id="tracks" aria-label="Active subtitle file"></select>
+      <span class="badge" id="fileKind">Sample</span>
+      <button id="manage" class="flat icon" aria-label="Manage files" title="Manage files" data-icon="more"></button>
+    </div>
+    <div class="quiet local" data-icon="shield">Files stay on your device</div>
+  </div>
+  <div class="workspace">
+    <div class="left">
+      <section class="monitor panel" id="monitor">
+        <div id="screen">
+          <canvas id="scene" width="1440" height="810" aria-label="Illustrated sunset over a mountain lake"></canvas>
+          <video id="video" playsinline preload="metadata" hidden></video>
+          <div class="filmbar">
+            <span id="mediaName">SAMPLE PREVIEW</span>
+            <button id="openVideo" data-icon="video">Open video</button>
+            <button id="removeVideo" class="icon" data-icon="close" title="Close video" aria-label="Close video" hidden></button>
+          </div>
+          <div id="subtitle"></div>
+        </div>
+        <div id="timeline">
+          <div class="ticks" id="ticks"></div>
+          <div id="clips"></div><div id="needle"></div>
+          <input type="range" min="0" max="15000" value="7500" step="1" id="seek" aria-label="Playhead">
+        </div>
+        <div class="transport">
+          <div class="time"><span id="now"></span><span class="of"> / </span><span class="of" id="total"></span></div>
+          <div class="controls">
+            <button class="flat icon" id="prev" title="Previous frame (←)" aria-label="Previous frame" data-icon="back"></button>
+            <button class="flat icon play" id="play" title="Play or pause (Space)" aria-label="Play or pause" data-icon="play"></button>
+            <button class="flat icon" id="next" title="Next frame (→)" aria-label="Next frame" data-icon="forward"></button>
+          </div>
+          <div class="actions">
+            <button class="flat icon" id="mute" title="Mute video" aria-label="Mute video" data-icon="sound" disabled></button>
+            <button class="flat icon" id="fullscreen" title="Expand preview" aria-label="Expand preview" data-icon="expand"></button>
+          </div>
+        </div>
+      </section>
+      <section class="panel timing">
+        <div class="row"><h2 data-icon="clock">Shift timing</h2>
+          <div class="seg"><button id="seconds" aria-pressed="true">Seconds</button><button id="frames" aria-pressed="false">Frames</button></div>
+        </div>
+        <div class="shiftline">
+          <select id="direction" aria-label="Shift direction"><option value="-1">Earlier</option><option value="1">Later</option></select>
+          <div class="amount"><button class="flat icon" data-icon="minus" id="minus" aria-label="Decrease offset"></button><input id="offset" type="number" step="0.001" min="0" value="0.500" aria-label="Offset"><button class="flat icon" id="plus" data-icon="plus" aria-label="Increase offset"></button></div>
+          <select id="fps" aria-label="Timeline frame rate" title="Frame rate for offsets and stepping"></select>
+          <button id="apply">Apply</button>
+        </div>
+        <div class="row small"><span id="impact" aria-live="polite"></span><label id="allWrap" hidden><input id="all" type="checkbox"> All files</label></div>
+      </section>
+    </div>
+    <section class="panel transcript">
+      <div class="row listhead">
+        <h2 data-icon="cc">Captions <span id="count"></span></h2>
+        <div class="actions">
+          <button class="flat icon" data-icon="search" id="find" aria-label="Search captions" title="Search captions"></button>
+          <button class="smallBtn" data-icon="plus" id="add">Add</button>
+        </div>
+      </div>
+      <div id="searchBox" hidden><input type="search" id="query" placeholder="Find caption text" aria-label="Find caption text"></div>
+      <div class="scroll" id="list" aria-label="Caption list"></div>
+      <div class="editbar">
+        <button data-icon="cut" id="split" title="Split the selected caption at the playhead">Split</button>
+        <button data-icon="merge" id="merge" title="Merge selected caption with the next">Merge next</button>
+        <button data-icon="trash" id="delete" class="flat icon" aria-label="Delete selected caption" title="Delete selected caption"></button>
+      </div>
+    </section>
+  </div>
+  <footer><span>Changes stay in this tab. Export before closing.</span>
+    <div class="actions"><button class="flat" data-icon="help" id="help">Quick guide</button><a href="https://github.com/Chillmamstools/cuecut-srt" target="_blank" rel="noopener">GitHub ↗</a></div>
+  </footer>
 </main>
-<script id="engine">
-"use strict";
-function parseTime(s) {
-  const [h,m,sec,ms] = s.split(/[:,.]/).map(Number);
-  return ((h*60+m)*60+sec)*1000+ms;
-}
-function stamp(ms) {
-  if (!Number.isSafeInteger(ms) || ms<0 || ms>=360000000) throw Error("Time exceeds 99 hours. Reduce the intro length.");
-  const pad = (n,w=2)=>String(n).padStart(w,"0");
-  return [Math.floor(ms/3600000), Math.floor(ms/60000)%60, Math.floor(ms/1000)%60].map(n=>pad(n)).join(":")+","+pad(ms%1000,3);
-}
-function parseSrt(raw) {
-  const clean=raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n").trim();
-  if (!clean) throw Error("The subtitle file is empty.");
-  const timing=/^(\d{2}:[0-5]\d:[0-5]\d[,.]\d{3})[ \t]*-->[ \t]*(\d{2}:[0-5]\d:[0-5]\d[,.]\d{3})([ \t].*)?$/;
-  return clean.split(/\n(?:[ \t]*\n)+/).map((block,i)=>{
-    const lines=block.split("\n");
-    if (/^\d+$/.test(lines[0].trim())) lines.shift();
-    const match=lines.shift().trim().match(timing);
-    const text=lines.join("\n");
-    if (!match || !text.trim() || lines.some(s=>timing.test(s.trim()))) throw Error("Check subtitle block "+(i+1)+". Use standard SRT timing, text and a blank line between captions.");
-    const start=parseTime(match[1]),end=parseTime(match[2]);
-    if(end<=start) throw Error("End must follow start in block "+(i+1)+".");
-    return {start,end,text,extra:match[3]||""};
-  });
-}
-function shift(cues,delta) {
-  if(!Number.isSafeInteger(delta)) throw Error("Use a whole number of milliseconds.");
-  return cues.map(c=>{
-    const start=Math.max(0,c.start+delta), end=c.end+delta;
-    if (end>0) stamp(end);
-    return {...c,from:start,to:end,removed:end<=0,shortened:end>0 && c.start+delta<0};
-  });
-}
-function encode(rows) {
-  return rows.filter(c=>!c.removed).map((c,i)=>[i+1,stamp(c.from)+" --> "+stamp(c.to)+c.extra,c.text,""].join("\n")).join("\n").replace(/\n/g,"\r\n");
-}
-</script>
-<script>
-const byId=id=>document.getElementById(id);
-const demoText=`
-1
-00:00:00,500 --> 00:00:03,000
-Ready on camera two?
-
-2
-00:00:04,500 --> 00:00:06,250
-Three, two, one.
-
-3
-00:00:06,750 --> 00:00:09,000
-The last train left at midnight.
-
-4
-00:00:09,300 --> 00:00:12,125
-So who was on the platform?
-
-5
-00:00:12,900 --> 00:00:15,000
-[Footsteps]
-Someone was coming closer.
-`;
-let cues=[],mode=-1,name="",result="",version=0;
-function showError(msg) {
-  byId("error").textContent=msg;
-  byId("save").disabled=true;
-  byId("stats").textContent="";
-  byId("list").replaceChildren();
-  result="";
-}
-function render() {
-  showError("");
-  if(!cues.length) return;
-  const input=byId("duration");
-  if(!input.validity.valid) return showError("Enter 0 to 359999.999 seconds, with up to three decimal places.");
-  try {
-    const rows=shift(cues,mode*Math.round(input.valueAsNumber*1000));
-    const removed=rows.filter(c=>c.removed).length;
-    const kept=rows.length-removed;
-    if(!kept) return showError("This trim removes every caption. Try a shorter duration.");
-    result=encode(rows);
-    const limit=100;
-    byId("stats").textContent=kept+" kept · "+removed+" removed · "+rows.filter(c=>c.shortened).length+" shortened"+(rows.length>limit?" · First 100 shown":"");
-    const list=byId("list");
-    function row(a,b,t,style="") {
-      const el=document.createElement("div");el.className="cue "+style;
-      [a,b,t].forEach((s,i)=>{const part=document.createElement(i===2||style==="head"?"span":"time");part.textContent=s;el.append(part)});
-      list.append(el);
-    }
-    row("Original","After edit","Caption","head");
-    const range=(a,b)=>stamp(a)+" – "+stamp(b);
-    rows.slice(0,limit).forEach(c=>row(range(c.start,c.end),c.removed?"Removed":range(c.from,c.to),c.text,c.removed?"removed":""));
-    list.scrollTop=0;
-    byId("save").disabled=false;
-  } catch(e) {showError(e.message)}
-}
-function load(raw,fileName) {
-  cues=[];name=fileName;byId("source").textContent=fileName;
-  try {cues=parseSrt(raw);render()}catch(e){showError(e.message)}
-}
-byId("demo").onclick=()=>{version++;load(demoText,"demo.srt")};
-byId("file").onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;
-  const ticket=++version;e.target.value="";cues=[];showError("");byId("source").textContent=file.name;
-  if(file.size>5000000) return showError("Choose an SRT smaller than 5 MB.");
-  try{
-    const raw=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
-    if(ticket===version)load(raw,file.name);
-  }catch{if(ticket===version)showError("Could not read this file. Export as UTF-8 SRT and try again.")}
-};
-for(const id of ["cut","add"])byId(id).onclick=()=>{
-  mode=id==="cut"?-1:1;
-  for(const key of ["cut","add"])byId(key).setAttribute("aria-pressed",String(key===id));
-  render();
-};
-byId("duration").oninput=render;
-byId("save").onclick=()=>{
-  if(!result)return;
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(new Blob([result],{type:"text/plain;charset=utf-8"}));
-  a.download=name.replace(/\.srt$/i,"")+"-retimed.srt";
-  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-};
-byId("demo").click();
-</script>
+<dialog id="modal" aria-labelledby="dialogTitle">
+  <div class="row"><h2 id="dialogTitle"></h2><button class="flat icon" data-icon="close" id="dismiss" aria-label="Close dialog"></button></div>
+  <div id="dialogBody"></div>
+</dialog>
+<div id="message" role="status" hidden></div>
+<noscript>Enable JavaScript to run the subtitle editor locally.</noscript>
+</body>
 </html>

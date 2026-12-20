@@ -1,29 +1,52 @@
-# CueCut
+# CueCut 2.0
 
-Retiming an SRT after removing a slate or adding a title card takes one offset. CueCut previews the result and saves a new subtitle file. It works locally without a video upload, account, build step or external dependencies.
+**[Open the subtitle editor](https://chillmamstools.github.io/cuecut-srt/)** · [Report an issue](https://github.com/Chillmamstools/cuecut-srt/issues) · [MIT license](LICENSE)
 
-## Try it
+Edit subtitles against a local video, adjust sync after a cut, or convert a batch of captions. CueCut runs in the browser without an account, a build step or external JavaScript dependencies.
 
-1. Download the project, unzip it and open **index.html** in a modern browser. The sample loads automatically.
-2. Choose **Trim start** and enter **5** seconds. The first caption disappears, the next starts at zero and ends at 1.250 seconds, and the third starts at 1.750 seconds.
-3. Click **Download SRT** and import the result into your video editor. Check the first and last spoken lines against the audio.
-4. Use **Open SRT** to retime your own UTF-8 subtitles. Choose **Add intro** to delay every caption. Enter decimal seconds for fine adjustments, e.g. 0.125 for 125 milliseconds.
+## Try a five-second trim
 
-Each change recalculates from the original. Switching to the sample replaces the current preview. The original file stays untouched.
+1. Open the [editor](https://chillmamstools.github.io/cuecut-srt/). It starts with a five-caption sample and an illustrated still.
+2. In **Shift timing**, select **Earlier**, **Seconds** and enter **5**. Check the preview counts. Four captions will remain, one will be removed and one will be shortened.
+3. Click **Apply**. The first remaining caption now runs from 00:00:00.000 to 00:00:01.250. Review its wording if the cut removed spoken words.
+4. Choose **Export → Download SRT**. To revert, select Undo. Each press of Apply changes the current times.
 
-## Scope and limits
+## Work with a video
 
-- Accepts UTF-8 SRT up to 5 MB, with blank lines between cues and two-digit hours. The preview shows up to 100 original captions. Export includes all remaining cues.
-- Captions ending at or before the new start are removed. Captions crossing that point start at zero and retain their full text. Review these for words that were cut from the audio.
-- Output uses sequential numbers, comma milliseconds and CRLF line endings. The tool preserves multiline captions, Unicode, inline tags and existing overlaps. It rejects invalid timing and shifts beyond 99:59:59,999.
-- Use one offset for the entire file. Speed changes, gradual drift, edits in the middle, and video processing are outside this version's scope.
+- **Import subtitles** opens one or more UTF-8 SRT or WebVTT files. You can also drag files into the editor. The file switcher changes tracks. Use **…** to close a track or start a blank one.
+- **Open video** loads a local file for preview. Choose a format your browser can decode. Click a caption number to seek, then edit its timestamps or words directly. Click outside a field to commit the change.
+- Choose the timeline frame rate before stepping or applying a frame offset. For example, 30 frames at 29.97 fps equals 1.001 seconds. Fractional frame rates use the exact 1000/1001 ratios. Frame offsets round once to the nearest millisecond. Video seeking depends on the browser and codec. Verify final cuts in your editing software, especially with variable-frame-rate footage.
+- **Split** divides a selected caption at the playhead. Click between words to choose the text boundary, or let the editor pick a nearby space. **Merge next** combines the selected caption with its neighbor. **Add** starts a caption at the playhead. Check for overlaps after edits.
+- Choose **Later** when adding an intro. Enable **All files** to apply an offset to every open track in a single operation. CueCut cancels the shift if it would empty any selected file.
 
-## Report an issue
+| Shortcut outside text fields | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / right arrow | Step one timeline frame |
+| Ctrl / Cmd + Z | Undo |
+| Ctrl / Cmd + Shift + Z | Redo |
 
-Include the browser and operating system, the edit mode and duration, the expected timing, and what happened. If possible, paste two invented captions that reproduce the problem. Keep client footage and private transcripts out of public reports.
+## Export options
+
+Choose SRT or WebVTT. Only applied changes are exported. Video is never included.
+
+| Range | Output |
+| --- | --- |
+| Current file | One retimed subtitle file |
+| All files | ZIP containing separate files, with duplicate names numbered |
+| Join all files | One track in list order. Each file starts at the previous track's final end time, preserving leading silence |
+| Split at playhead | ZIP of two tracks. A spanning caption appears on both sides and part two starts at zero |
+
+## Privacy, offline use and limits
+
+- Selected media and subtitles stay in the tab. CueCut has no upload server, analytics or persistent project storage. Export before closing or refreshing. Undo keeps up to 40 edits in memory.
+- For offline use, download **Code → Download ZIP**, extract the repository and keep the JavaScript and CSS files alongside **index.html**. Open **index.html** in a modern desktop browser.
+- Import up to 50 open tracks, 5 MB per subtitle file and 20 MB per import. The list displays 100 cues per page. All cues are exported.
+- Input uses blank lines between cues and millisecond timestamps. Output is UTF-8. SRT cues are renumbered. Captions ending at or before zero are removed when shifted. Crossing cues retain all their words.
+- The preview shows plain text. Inline tags stay in the exported text. Review them after splitting or converting. WebVTT cue identifiers, header metadata, comments, styles and regions are omitted. Timing-line settings are retained only within the source format. This editor does not correct gradual drift or render captions into a video.
 
 ## Development
 
-The parser, timing functions, interface and styles live in index.html. Run `node test.cjs` in the project folder to check the timing engine with Node.js 18 or newer. No installation step is needed beyond Node.js for the tests. For a change to timing behavior, include a small regression test and before/after timestamps. For a UI change, describe which browsers you tried.
+Run `node test.cjs` with Node.js 18 or later. No npm install is required. The timing and conversion logic lives in **core.js**, ZIP creation in **archive.js**, the interface in **editor.js** and the sample artwork in **scene.js**. The first implementation and this update were developed with AI assistance.
 
-The initial implementation was created with AI assistance.
+To report a bug, include your browser, operating system, edit mode, expected timestamps and actual result. Please use invented example captions and keep client footage and transcripts private. Contributions that change timing behavior should include a regression test.
