@@ -47,6 +47,5 @@ Choose SRT or WebVTT. Only applied changes are exported. Video is never included
 
 ## Development
 
-Run `node test.cjs` with Node.js 18 or later. No npm install is required. The timing and conversion logic lives in **core.js**, ZIP creation in **archive.js**, the interface in **editor.js** and the sample artwork in **scene.js**. The first implementation and this update were developed with AI assistance.
-
+Run `node test.cjs` with Node.js 18 or later. No npm install is required. The timing and conversion logic lives in **core.js**, ZIP creation in **archive.js**, the interface in **editor.js** and the sample artwork in **scene.js**. this is implemented with the intension to create a simpler way for video editors in the phonk edit niche.
 To report a bug, include your browser, operating system, edit mode, expected timestamps and actual result. Please use invented example captions and keep client footage and transcripts private. Contributions that change timing behavior should include a regression test.
