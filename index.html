@@ -5,18 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; media-src blob:; object-src 'none'; base-uri 'none'">
 <meta name="theme-color" content="#101114">
-<meta name="description" content="Edit, preview, retime and convert SRT and WebVTT subtitles on your device. Open local video, shift by frames, split captions or export a batch.">
+<meta name="description" content="Time lyrics to beats, preview vertical captions and export styled ASS, SRT or WebVTT subtitles. Edit locally with CueCut.">
 <title>CueCut — Subtitle editor</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2.1">
 <script defer src="core.js"></script>
 <script defer src="archive.js"></script>
 <script defer src="scene.js"></script>
-<script defer src="editor.js"></script>
+<script defer src="rhythm.js?v=2.1"></script>
+<script defer src="styles.js?v=2.1"></script>
+<script defer src="editor.js?v=2.1"></script>
 </head>
 <body>
 <header>
   <div class="shell bar">
-    <div class="brand"><svg viewBox="0 0 38 32" width="38" aria-hidden="true"><path fill="currentColor" d="M10 3h12l-6 9h-5l-4 8h6l-5 9H4Q-2 29 1 22L8 6Q9 3 10 3ZM27 3h11l-5 9h-6l-4 8h11l-5 9H17q-6 0-3-7l9-16q1-3 4-3"/></svg>CueCut<span class="version">2.0</span></div>
+    <div class="brand"><svg viewBox="0 0 38 32" width="38" aria-hidden="true"><path fill="currentColor" d="M10 3h12l-6 9h-5l-4 8h6l-5 9H4Q-2 29 1 22L8 6Q9 3 10 3ZM27 3h11l-5 9h-6l-4 8h11l-5 9H17q-6 0-3-7l9-16q1-3 4-3"/></svg>CueCut<span class="version">2.1</span></div>
     <div class="actions">
       <button class="icon flat" id="undo" title="Undo (Ctrl/⌘ Z)" aria-label="Undo" data-icon="undo" disabled></button>
       <button class="icon flat" id="redo" title="Redo (Ctrl/⌘ Shift Z)" aria-label="Redo" data-icon="redo" disabled></button>
@@ -42,18 +44,21 @@
     <div class="left">
       <section class="monitor panel" id="monitor">
         <div id="screen">
+          <div id="picture">
           <canvas id="scene" width="1440" height="810" aria-label="Illustrated sunset over a mountain lake"></canvas>
           <video id="video" playsinline preload="metadata" hidden></video>
+          <div id="subtitle"></div>
+          </div>
           <div class="filmbar">
             <span id="mediaName">SAMPLE PREVIEW</span>
+            <button id="portrait" aria-label="Vertical preview" aria-pressed="false" title="Toggle landscape or vertical preview">16:9</button>
             <button id="openVideo" data-icon="video">Open video</button>
             <button id="removeVideo" class="icon" data-icon="close" title="Close video" aria-label="Close video" hidden></button>
           </div>
-          <div id="subtitle"></div>
         </div>
         <div id="timeline">
           <div class="ticks" id="ticks"></div>
-          <div id="clips"></div><div id="needle"></div>
+          <div id="clips"></div><div id="beats"></div><div id="needle"></div>
           <input type="range" min="0" max="15000" value="7500" step="1" id="seek" aria-label="Playhead">
         </div>
         <div class="transport">
@@ -64,13 +69,24 @@
             <button class="flat icon" id="next" title="Next frame (→)" aria-label="Next frame" data-icon="forward"></button>
           </div>
           <div class="actions">
+            <select id="rate" aria-label="Playback speed" title="Playback speed">
+              <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option selected value="1">1×</option>
+              <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+            </select>
+            <button class="flat icon" id="loop" aria-label="Loop selected caption" aria-pressed="false" title="Loop selected caption" data-icon="loop"></button>
             <button class="flat icon" id="mute" title="Mute video" aria-label="Mute video" data-icon="sound" disabled></button>
             <button class="flat icon" id="fullscreen" title="Expand preview" aria-label="Expand preview" data-icon="expand"></button>
           </div>
         </div>
       </section>
       <section class="panel timing">
-        <div class="row"><h2 data-icon="clock">Shift timing</h2>
+        <div class="toolTabs" role="group" aria-label="Editing tools">
+          <button class="flat" data-icon="clock" id="timingTab" aria-pressed="true" aria-controls="timingPane">Timing</button>
+          <button class="flat" data-icon="rhythm" id="beatTab" aria-pressed="false" aria-controls="beatPane">Beat sync</button>
+          <button class="flat" data-icon="type" id="styleTab" aria-pressed="false" aria-controls="stylePane">Style</button>
+        </div>
+        <div id="timingPane">
+        <div class="row"><h2>Shift timing</h2>
           <div class="seg"><button id="seconds" aria-pressed="true">Seconds</button><button id="frames" aria-pressed="false">Frames</button></div>
         </div>
         <div class="shiftline">
@@ -80,6 +96,31 @@
           <button id="apply">Apply</button>
         </div>
         <div class="row small"><span id="impact" aria-live="polite"></span><label id="allWrap" hidden><input id="all" type="checkbox"> All files</label></div>
+        </div>
+        <div id="beatPane" hidden>
+          <div class="toolLine">
+            <label class="bpmBox"><input id="bpm" type="number" aria-label="Beats per minute" min="30" max="300" step="0.1" value="140">BPM</label>
+            <button id="tap" title="Tap along to the music at 1× speed">Tap tempo</button>
+            <button id="anchor" title="Use the current playhead as the beat origin">Set beat here</button>
+            <button class="flat" id="resetBeat" aria-label="Reset beat to zero" title="Reset beat to zero" data-icon="undo"></button>
+          </div>
+          <div id="beatInfo" class="quiet" role="status"></div>
+          <div class="syncLine">
+            <button id="snapOne">Snap selected</button>
+            <button id="snapAll">Snap track</button>
+            <button id="lyrics" class="accentBtn" data-icon="plus">Lyrics</button>
+          </div>
+        </div>
+        <div id="stylePane" hidden>
+          <div class="styleLine">
+            <select id="preset" aria-label="Caption preset"><option value="clean">Classic</option><option value="punch">Phonk</option><option value="mono">Mono</option></select>
+            <select id="placement" aria-label="Caption position"><option value="bottom">Bottom</option><option value="middle">Center</option><option value="top">Top</option></select>
+            <input id="color" type="color" value="#ffffff" aria-label="Text color" title="Text color">
+            <button id="resetStyle" class="flat" aria-label="Reset style" title="Reset style" data-icon="undo"></button>
+          </div>
+          <div class="row small fontLine"><label for="size">Text size</label><input id="size" type="range" min="3" max="11" step="0.5" value="6.5"><output for="size" id="sizeLabel">6.5%</output></div>
+          <div class="quiet">Export as styled ASS to keep this look. SRT and VTT use plain timing and text.</div>
+        </div>
       </section>
     </div>
     <section class="panel transcript">

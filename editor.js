@@ -2,6 +2,9 @@
 (() => {
 const C = CueCore, $ = id => document.getElementById(id);
 const icons = {
+  loop:'M5 16a5 5 0 0 1 1-9h13m-3-3 3 3-3 3M19 8a5 5 0 0 1-1 9H5m3 3-3-3 3-3',
+  rhythm:'M2 12h2m3-5v10m4-14v18m4-13v8m4-11v14m3-7h.1',
+  type:'M4 8V4h16v4m-8-4v16m-4 0h8',
   folder:'M3 19V5h7l2 3h9v11z M3 11h18',
   download:'M12 3v12m-5-5 5 5 5-5 M4 15v5h16v-5',
   file:'M5 3h9l5 5v13H5z M14 3v6h5M8 13h8M8 17h5',
@@ -97,7 +100,7 @@ function updateOne(rows,index,where){
   if(where!==undefined)seek(where);
 }
 function switchTo(i){
-  pause(); active=i;selected=0;clearSearch();
+  pause();setLoop(false); active=i;selected=0;clearSearch();
   position=cues()[0]?.start||0;render();seek(position);
 }
 $('tracks').onchange=()=>switchTo(Number($('tracks').value));
@@ -137,7 +140,7 @@ function rebuildTimeline(){
     block.style.left=c.start/span*100+'%';block.style.width=(Math.min(span,end)-c.start)/span*100+'%';
     $('clips').append(block);clips[c.i]=block;
   }
-  playingRows=new Set();displayed='';
+  playingRows=new Set();displayed='';showGrid();
 }
 function paint(){
   $('now').textContent=pretty(position);
@@ -146,7 +149,7 @@ function paint(){
   while(lo<hi){const mid=(lo+hi)>>1;if(ordered[mid].start<=position)lo=mid+1;else hi=mid}
   const live=[];
   for(let j=lo-1;j>=0 && prefix[j]>position;j--)if(ordered[j].end>position)live.unshift(ordered[j]);
-  const text=live.map(c=>c.text.replace(/<[^>]*>/g,'')).join('\n');
+  const text=live.map(c=>CaptionStyle.plain(c.text)).join('\n');
   if(text!==displayed||$('subtitle').textContent!==text){$('subtitle').textContent=text;displayed=text}
   const current=new Set(live.map(c=>c.i));
   for(const i of playingRows)if(!current.has(i)){
@@ -155,33 +158,41 @@ function paint(){
   for(const i of current){
     clips[i]?.classList.add('active');rows.get(i)?.classList.add('playing');
   }
-  if(playing && live.length && !playingRows.has(live[0].i) && !$('list').contains(document.activeElement) && !$('query').value){
+  if(playing && !loopCue() && live.length && !playingRows.has(live[0].i) && !$('list').contains(document.activeElement) && !$('query').value){
     select(live[0].i,true);
   }
   playingRows=current;
 }
 function pause(){
-  playing=false;cancelAnimationFrame(animation);video.pause();icon($('play'),'play');
+  $('screen').classList.remove('running');playing=false;cancelAnimationFrame(animation);video.pause();icon($('play'),'play');
 }
 function seek(ms,step=false){
   if(!step)frameIndex=null;
   position=Math.min(span,Math.max(0,Math.round(ms)));
   if(videoURL&&video.readyState)video.currentTime=position/1000;
-  startAt=performance.now()-position;paint();
+  startAt=performance.now()-position/speed;paint();
 }
 function tick(){
   if(!playing)return;
-  position=Math.min(span,Math.round(videoURL?video.currentTime*1000:performance.now()-startAt));
+  position=Math.min(span,Math.round(videoURL?video.currentTime*1000:(performance.now()-startAt)*speed));
+  const clip=loopCue();
+  if(clip&&position>=Math.min(clip.end,span)){
+    seek(clip.start);
+    if(videoURL&&video.ended){pause();toggle();return}
+  }
   paint();
   if(position>=span){pause();return}
   animation=requestAnimationFrame(tick);
 }
 async function toggle(){
   if(playing){pause();return}
-  if(position>=span)seek(0);
+  const clip=loopCue();
+  if(clip&&(position<clip.start||position>=Math.min(clip.end,span)))seek(clip.start);
+  else if(position>=span)seek(0);
   if(videoURL&&!video.readyState)return notify('Wait for the video to load.');
   playing=true;frameIndex=null;icon($('play'),'pause');
-  startAt=performance.now()-position;
+  $('screen').classList.add('running');
+  startAt=performance.now()-position/speed;video.playbackRate=speed;
   if(videoURL)try{await video.play()}catch{pause();notify('Playback failed. Try a browser-compatible MP4 or WebM.');return}
   tick();
 }
@@ -215,12 +226,16 @@ function detach(){
 }
 function attach(file){
   if(!file)return;
-  detach();seek(0);videoURL=URL.createObjectURL(file);
+  detach();origin=0;setLoop(false);seek(0);videoURL=URL.createObjectURL(file);
   video.src=videoURL;video.hidden=false;$('scene').hidden=true;
   $('mediaName').textContent=file.name;$('removeVideo').hidden=false;$('mute').disabled=false;
 }
 video.onloadedmetadata=()=>{if(videoURL){rebuildTimeline();seek(position)}};
-video.onended=()=>{pause();seek(span)};
+video.onended=()=>{
+  if(!video.ended)return;
+  const clip=loopCue();pause();seek(clip?clip.start:span);
+  if(clip)toggle();
+};
 video.onerror=()=>{if(videoURL){detach();notify('Cannot play this file. Try an MP4 or WebM supported by your browser.')}};
 $('openVideo').onclick=()=>$('media').click();
 $('media').onchange=e=>{attach(e.target.files[0]);e.target.value=''};
@@ -239,6 +254,7 @@ function select(index,follow=false){
     if(top<0||top+row.offsetHeight>parent.clientHeight)parent.scrollTop+=top-parent.clientHeight*.33;
   }
   $('split').disabled=$('delete').disabled=!cues()[index];
+  if(!cues()[index])setLoop(false);
   $('merge').disabled=!cues()[index+1]||!!$('query').value;
 }
 function edit(i,key,field){
@@ -452,7 +468,7 @@ function exportDialog(){
   const modes=[['one','Current file • '+track().name],['divide','Split at '+pretty(position)+' • ZIP']];
   if(tracks.length>1)modes.push(['batch','All '+tracks.length+' files • ZIP'],['join','Join all files in list order']);
   const mode=menu('Export range',modes);
-  const format=menu('Output format',[['srt','SubRip (.srt)'],['vtt','WebVTT (.vtt)']]);
+  const format=menu('Output format',[['srt','SubRip (.srt)'],['vtt','WebVTT (.vtt)'],['ass','Styled subtitles (.ass)']]);
   if(track().name.toLowerCase().endsWith('.vtt'))format.value='vtt';
   const note=el('p'),warning=el('p','quiet','Only applied shifts are included. Converting formats keeps text and timing. Check formatting tags in your player.');
   const save=action('Download',()=>{
@@ -460,7 +476,7 @@ function exportDialog(){
       const fmt=format.value,stem=base(track().name);
       function file(name,list){
         if(!list.length)throw Error('An empty track cannot be exported. Add captions or close it first.');
-        return {name:name+'.'+fmt,text:C.encode(list,fmt)};
+        return {name:name+'.'+fmt,text:fmt==='ass'?CaptionStyle.encode(list,styleSettings()):C.encode(list,fmt)};
       }
       let results;
       switch(mode.value){
@@ -475,6 +491,9 @@ function exportDialog(){
     }catch(e){note.textContent=e.message}
   },'primary');
   function describe(){
+    warning.textContent=format.value==='ass'?
+      'Uses your current Style at '+(portrait?'1080 × 1920':'1920 × 1080')+'. Timings round to 10 ms. Font rendering depends on the player. No video is included.':
+      'Only applied shifts are included. For custom colors, type and position, select Styled subtitles (.ass).';
     note.textContent={
       one:cues().length+' captions • '+pretty(C.duration(cues()))+' end time',
       divide:'Captions crossing the playhead appear in both parts. Part 2 starts its clock at zero.',
@@ -493,6 +512,9 @@ $('help').onclick=()=>{
     'Open a local video to check sync. Click a caption number to seek. Edit words and timestamps directly, then click outside the field to save.',
     'Choose Earlier after trimming a video or Later after adding an intro. Set the timeline fps to match your edit. Check the counts, then choose Apply. Repeated shifts add up.',
     'Split at the playhead inside the selected cue. Place the text cursor at a word boundary or let CueCut choose a nearby space. Merge next combines two cues. Check any inline formatting afterward.',
+    'Beat sync • Enter BPM or tap along at 1×. Set beat here anchors the grid at the playhead. Snap moves caption starts and preserves durations. Lyrics creates a new track from pasted lines.',
+    'Loop repeats the selected caption. The playback speed menu only changes the preview. Switch 16:9 to 9:16 for a center crop.',
+    'Style • Choose a preset, color, size and position. Export as ASS for styled subtitles. Fonts can vary by device. Plain SRT and VTT retain their original text.',
     'Space plays or pauses. Arrow keys step by one frame. Ctrl or ⌘ Z undoes an edit. Add Shift to redo.',
     'Export the current file, a batch ZIP, joined tracks or two parts. Video stays on your device and is never included. Export your edits before leaving this page.'
   ])body.append(el('p','',s));
@@ -507,6 +529,154 @@ document.addEventListener('keydown',e=>{
   if(e.code==='Space'&&!e.target.closest('button,a')){e.preventDefault();toggle()}
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();stepFrame(e.key==='ArrowLeft'?-1:1)}
 });
+// Tempo and preview settings belong to this editing session, independently of track undo.
+let pane='timing',origin=0,taps=[],portrait=false,looping=false,speed=1;
+const panes=['timing','beat','style'];
+function openPane(name){
+  pane=name;
+  for(const p of panes){
+    $(p+'Tab').setAttribute('aria-pressed',String(name===p));
+    $(p+'Pane').hidden=name!==p;
+  }
+  showGrid();
+}
+for(const name of panes)$(name+'Tab').onclick=()=>openPane(name);
+function bpm(){
+  const n=$('bpm').valueAsNumber;
+  Rhythm.interval(n);
+  return n;
+}
+function showGrid(){
+  $('beats').replaceChildren();
+  if(pane!=='beat')return;
+  try{
+    const rate=bpm();
+    const ticks=Rhythm.grid(span,origin,rate);
+    for(const t of ticks){
+      const mark=el('i',t.major?'major':'');
+      mark.style.left=t.at/span*100+'%';
+      $('beats').append(mark);
+    }
+    $('beatInfo').textContent='Beat origin '+pretty(origin)+' · '+Math.round(Rhythm.interval(rate))+' ms per beat'+
+      (span/Rhythm.interval(rate)>120?' · Grid condensed':'');
+  }catch(e){$('beatInfo').textContent=e.message}
+}
+$('bpm').oninput=()=>{taps=[];showGrid()};
+$('tap').onclick=()=>{
+  const now=performance.now();
+  if(taps.length&&now-taps.at(-1)>2200)taps=[];
+  taps=taps.slice(-8).concat(now);
+  const rate=Rhythm.tempo(taps);
+  if(rate===null){$('beatInfo').textContent=taps.length===1?'Tap again on the next beat.':'Tap between 30 and 300 BPM.';return}
+  $('bpm').value=String(rate);showGrid();
+};
+$('anchor').onclick=()=>{origin=position;showGrid()};
+$('resetBeat').onclick=()=>{origin=0;showGrid()};
+function snap(single){
+  attempt(()=>{
+    if(!cues().length)throw Error('Add a caption first.');
+    const tempo=bpm(), index=single?selected:null;
+    const {rows:adjusted,moved,overlaps}=Rhythm.snap(cues(),origin,tempo,index);
+    if(!moved)return notify('Already aligned to the nearest beat.');
+    const changed=adjusted.filter((c,i)=>c!==cues()[i]);
+    const outside=videoURL&&changed.some(c=>c.end>span);
+    dialog(single?'Snap selected caption':'Snap current track');
+    body.append(el('p','',moved+' caption start'+(moved===1?'':'s')+' will move to the nearest beat at '+tempo+' BPM. Durations stay the same.'));
+    for(let i=0,seen=0;i<adjusted.length&&seen<4;i++){
+      if(adjusted[i]===cues()[i])continue;
+      body.append(el('p','quiet','#'+(i+1)+'   '+pretty(cues()[i].start)+' → '+pretty(adjusted[i].start)));
+      seen++;
+    }
+    if(overlaps)body.append(el('p','warn','After snapping, '+overlaps+' caption(s) overlap earlier captions. Check these before exporting.'));
+    if(outside)body.append(el('p','warn','Some captions will extend past the end of your media.'));
+    body.append(action('Apply snap',()=>{
+      modal.close();clearSearch();updateOne(adjusted,selected,adjusted[selected].start);
+      notify('Snapped '+moved+' caption(s). Undo available.');
+    },'primary'));
+  });
+}
+$('snapOne').onclick=()=>snap(true);
+$('snapAll').onclick=()=>snap(false);
+$('lyrics').onclick=()=>attempt(()=>{
+  const tempo=bpm();
+  if(tracks.length>=50)throw Error('Close a file first. The session limit is 50 tracks.');
+  dialog('Time lyrics to the beat');
+  const lines=el('textarea');lines.id='lines';lines.maxLength=200000;
+  lines.placeholder='Paste your lyrics here, one caption per line';lines.setAttribute('aria-label','Lyric lines');
+  body.append(lines);
+  const start=menu('Start at',[['beat','Beat origin · '+pretty(origin)],['current','Playhead · '+pretty(position)],['zero','Beginning · 00:00.000']]);
+  const length=menu('Beats per line',[['0.5','½ beat'],['1','1 beat'],['2','2 beats'],['4','4 beats'],['8','8 beats']]);
+  length.value='2';
+  const note=el('p');
+  let generated=[];
+  function preview(){
+    const anchor=start.value==='beat'?origin:start.value==='current'?position:0;
+    try{
+      generated=Rhythm.lyrics(lines.value,anchor,tempo,Number(length.value));
+      const end=C.duration(generated),overflow=videoURL&&end>span;
+      note.className=overflow?'warn':'';
+      note.textContent=generated.length+' captions · '+tempo+' BPM · Ends at '+pretty(end)+(overflow?' (past the end of your media)':'');
+    }catch(e){generated=[];note.className='';note.textContent=lines.value?e.message:'A new track will be created. Blank lines are skipped.'}
+    create.disabled=!generated.length;
+  }
+  const create=action('Create lyrics track',()=>{
+    if(!generated.length)return;
+    record();
+    tracks=tracks.filter(t=>!t.sample||t.edited);
+    let name='lyrics.srt',copy=1;
+    while(tracks.some(t=>t.name===name))name='lyrics-'+(++copy)+'.srt';
+    tracks=tracks.concat({name,cues:generated,edited:true});
+    modal.close();switchTo(tracks.length-1);
+    notify('Created '+name+'. Export to save it.');
+  },'primary');
+  body.append(note,create);lines.oninput=start.onchange=length.onchange=preview;preview();lines.focus();
+});
+function styleSettings(){
+  return {preset:$('preset').value,color:$('color').value,size:Number($('size').value),placement:$('placement').value,portrait};
+}
+function applyStyle(){
+  const {preset,color,size,placement}=styleSettings();
+  const subtitle=$('subtitle');
+  subtitle.className=preset+' '+placement;
+  subtitle.style.color=color;
+  subtitle.style.textTransform=CaptionStyle.profiles[preset].upper?'uppercase':'none';
+  subtitle.style.fontSize=(size*(portrait?1:9/16))+'cqw';
+  $('sizeLabel').textContent=size+'%';
+  $('picture').classList.toggle('vertical',portrait);
+  $('portrait').textContent=portrait?'9:16':'16:9';
+  $('portrait').setAttribute('aria-pressed',String(portrait));
+}
+for(const key of ['color','size','placement','preset'])$(key).oninput=applyStyle;
+$('preset').onchange=()=>{
+  const punch=$('preset').value==='punch';
+  $('size').value=punch?8:6.5;
+  $('color').value=punch?'#ffcf48':'#ffffff';
+  $('placement').value=punch?'middle':'bottom';applyStyle();
+};
+$('resetStyle').onclick=()=>{$('preset').value='clean';$('preset').onchange()};
+$('portrait').onclick=()=>{portrait=!portrait;applyStyle()};
+function loopCue(){
+  const c=cues()[selected];
+  return looping&&c&&c.start<span ? c : null;
+}
+function setLoop(value){
+  looping=value;
+  $('loop').setAttribute('aria-pressed',String(value));
+}
+$('loop').onclick=()=>{
+  if(!looping&&(!cues()[selected]||cues()[selected].start>=span))return notify('Select a caption inside the preview.');
+  setLoop(!looping);
+  if(looping){
+    seek(cues()[selected].start);
+    if(!playing)toggle();
+  }
+};
+$('rate').onchange=()=>{
+  speed=Number($('rate').value);video.playbackRate=speed;
+  startAt=performance.now()-position/speed;
+};
+
+applyStyle();
 render();
 drawScene($('scene'));
 })();
